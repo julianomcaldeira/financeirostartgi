@@ -1013,7 +1013,7 @@ table.lst tr.tot td{font-weight:700;border-top:2px solid var(--ink);border-botto
     <div class="card" style="margin-top:18px">
       <div class="card-head"><div><p class="eyebrow">Histórico</p><h2>Quanto a empresa cresceu em cada ano</h2></div></div>
       <div class="table-scroll"><table class="lst cre-tab" id="tCreAnos"></table></div>
-      <p class="muted" style="margin-top:10px;font-size:12px">Anos fechados comparam o ano inteiro. O ano corrente compara só os meses já fechados com os mesmos meses do ano anterior, para não distorcer. O primeiro ano da base pode estar incompleto se o Omie começou a ser usado no meio dele.</p>
+      <p class="muted" style="margin-top:10px;font-size:12px"><span id="creNaoOp"></span> Anos fechados comparam o ano inteiro. O ano corrente compara só os meses já fechados com os mesmos meses do ano anterior, para não distorcer. O primeiro ano da base pode estar incompleto se o Omie começou a ser usado no meio dele.</p>
     </div>
   </section>
 
@@ -2462,6 +2462,8 @@ function renderCrescimento(){
     t+=`<tr${a===A?' style="background:#fcfbf7"':''}><td><b>${a}</b>${k<12?` <span class="muted">(jan–${M[k-1]})</span>`:''}</td><td class="n">${k$(r)}</td><td class="n v ${cor(y?vr(r,ry):null)}">${y&&ry?pctT(vr(r,ry)):'—'}</td><td class="n">${k$(g)}</td><td class="n v ${cor(y?vr(g,gy):null,true)}">${y&&gy?pctT(vr(g,gy)):'—'}</td><td class="n ${r-g<0?'neg':''}">${k$(r-g)}</td><td class="n">${r?Math.round((r-g)/r*100)+'%':'—'}</td></tr>`;
   });
   document.getElementById('tCreAnos').innerHTML=t+'</tbody>';
+  const no=creD.naoOperacional||[];
+  document.getElementById('creNaoOp').textContent=no.length?'Fora dos números por não serem operação: '+no.slice(0,5).map(x=>`${x.nome} (${k$(x.valor)})`).join(', ')+'.':'';
 }
 
 // ---------- Redução de custos ----------

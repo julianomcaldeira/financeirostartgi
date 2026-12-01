@@ -1403,7 +1403,7 @@ function analiseReceita(d) {
     const naoRecorrentePorMes = Object.fromEntries(todos.map(m => [m, 0]));
     const produtos = new Map();
     for (const l of d.lancamentos || []) {
-      if (l.tipo !== 'receita') continue;
+      if (l.tipo !== 'receita' || NAO_OPERACIONAL.test(l.categoria || '')) continue;
       let data, valor;
       if (modo === 'caixa') {
         if (l.status !== 'RECEBIDO' && l.status !== 'LIQUIDADO' && !(Number(l.valorPago) > 0)) continue;
@@ -1609,8 +1609,11 @@ app.get('/api/receita', async (req, res) => {
 // Crescimento ano a ano: receita, despesa e resultado de cada mês de cada ano, nos dois regimes.
 // Competência: receita pela emissão da nota (inclui notas sem título), despesa pelo mês de referência.
 // Caixa: o que de fato entrou e saiu, pela data do pagamento.
+// Movimentos que não são operação: aporte de sócios/investidores, empréstimos, transferências, aplicações, lucros.
+const NAO_OPERACIONAL = /integraliza|capital social|aporte|aumento de capital|empr[eé]stimo|financiamento|m[uú]tuo|transfer[eê]ncia entre|transfer[eê]ncia de|resgate|aplica[cç][aã]o financeira|distribui[cç][aã]o de (lucro|dividend)|dividendo/i;
 function analiseCrescimento(d) {
   const anos = {};
+  const naoOperacional = {};
   const add = (regime, tipo, data, valor) => {
     if (!data || !valor) return;
     const iso = String(data instanceof Date ? data.toISOString() : data);
@@ -1622,6 +1625,7 @@ function analiseCrescimento(d) {
   const hojeIso = new Date().toISOString().slice(0, 10);
   for (const l of d.lancamentos || []) {
     const tipo = l.tipo === 'receita' ? 'receita' : 'despesa';
+    if (NAO_OPERACIONAL.test(l.categoria || '')) { const k = `${tipo}: ${l.categoria}`; naoOperacional[k] = (naoOperacional[k] || 0) + Number(l.valor || 0); continue; }
     add('competencia', tipo, l.competencia || l.emissao || l.vencimento, Number(l.valor || 0));
     if (Number(l.valorPago) > 0 && (l.pagamento || l.vencimento) <= hojeIso) add('caixa', tipo, l.pagamento || l.vencimento, Number(l.valorPago));
   }
@@ -1637,6 +1641,7 @@ function analiseCrescimento(d) {
     anos: lista,
     dados: Object.fromEntries(lista.map(a => [a, anos[a]])),
     fonteCompetencia: d.fonteCompetencia ? { nfse: d.fonteCompetencia.nfse, erro: d.fonteCompetencia.erro } : null,
+    naoOperacional: Object.entries(naoOperacional).map(([nome, valor]) => ({ nome, valor: Math.round(valor) })).sort((a, b) => b.valor - a.valor),
   };
 }
 
