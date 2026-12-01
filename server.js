@@ -1606,6 +1606,45 @@ app.get('/api/receita', async (req, res) => {
   } catch (e) { res.status(500).json({ erro: e.message }); }
 });
 
+// Crescimento ano a ano: receita, despesa e resultado de cada mês de cada ano, nos dois regimes.
+// Competência: receita pela emissão da nota (inclui notas sem título), despesa pelo mês de referência.
+// Caixa: o que de fato entrou e saiu, pela data do pagamento.
+function analiseCrescimento(d) {
+  const anos = {};
+  const add = (regime, tipo, data, valor) => {
+    if (!data || !valor) return;
+    const iso = String(data instanceof Date ? data.toISOString() : data);
+    const ano = Number(iso.slice(0, 4)), mes = Number(iso.slice(5, 7));
+    if (!ano || !mes) return;
+    const a = anos[ano] = anos[ano] || { competencia: { receita: Array(12).fill(0), despesa: Array(12).fill(0) }, caixa: { receita: Array(12).fill(0), despesa: Array(12).fill(0) } };
+    a[regime][tipo][mes - 1] += valor;
+  };
+  const hojeIso = new Date().toISOString().slice(0, 10);
+  for (const l of d.lancamentos || []) {
+    const tipo = l.tipo === 'receita' ? 'receita' : 'despesa';
+    add('competencia', tipo, l.competencia || l.emissao || l.vencimento, Number(l.valor || 0));
+    if (Number(l.valorPago) > 0 && (l.pagamento || l.vencimento) <= hojeIso) add('caixa', tipo, l.pagamento || l.vencimento, Number(l.valorPago));
+  }
+  for (const n of d.fonteCompetencia?.notasSemTituloLista || []) add('competencia', 'receita', n.data, Number(n.valor || 0));
+  const hoje = new Date();
+  // Só anos com movimento real, até o ano corrente.
+  const lista = Object.keys(anos).map(Number).filter(a => a <= hoje.getFullYear())
+    .filter(a => ['competencia', 'caixa'].some(r => anos[a][r].receita.some(v => v) || anos[a][r].despesa.some(v => v))).sort();
+  return {
+    atualizadoEm: d.atualizadoEm,
+    anoAtual: hoje.getFullYear(),
+    mesAtual: hoje.getMonth() + 1, // mês corrente é parcial
+    anos: lista,
+    dados: Object.fromEntries(lista.map(a => [a, anos[a]])),
+    fonteCompetencia: d.fonteCompetencia ? { nfse: d.fonteCompetencia.nfse, erro: d.fonteCompetencia.erro } : null,
+  };
+}
+
+app.get('/api/crescimento', async (req, res) => {
+  try { res.json(analiseCrescimento(await dados())); }
+  catch (e) { res.status(500).json({ erro: e.message }); }
+});
+
 app.get('/api/despesas', async (req, res) => {
   try {
     const d = await dados();

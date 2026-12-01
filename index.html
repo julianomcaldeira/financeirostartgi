@@ -168,6 +168,15 @@ table.lst tr.tot td{font-weight:700;border-top:2px solid var(--ink);border-botto
 #tOrcamentoPV tr.tot td{font-weight:700;background:#fcfbf7;border-top:1px solid var(--ink)}
 #tOrcamentoPV .sub{display:block;font-size:9px;color:var(--muted);font-weight:500;letter-spacing:0;text-transform:none}
 
+.cre-tab{min-width:980px}
+.cre-tab th,.cre-tab td{padding-left:10px;padding-right:10px;white-space:nowrap}
+.cre-tab th:first-child,.cre-tab td:first-child{padding-left:0}
+.cre-tab th.grp{text-align:center;color:var(--brand);background:#f7f3e7;padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.cre-tab td.v{font-size:12px;font-weight:700}
+.cre-tab tr.parcial td{color:var(--muted)}
+.cre-tab tr.fut td{color:#c9c4b5}
+.cre-tab tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.cre-tab td.sep,.cre-tab th.sep{border-left:1px solid var(--line)}
 .cu-board{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;margin-top:18px}
 .cu-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px 18px 14px;display:flex;flex-direction:column;gap:10px;cursor:pointer;transition:.15s;position:relative}
 .cu-card:hover{border-color:var(--brand2);box-shadow:0 4px 18px rgba(0,0,0,.05)}
@@ -450,6 +459,7 @@ table.lst tr.tot td{font-weight:700;border-top:2px solid var(--ink);border-botto
     <button data-view="insights"><span class="dot"></span>Insights e ações</button>
     <button data-view="simulacao"><span class="dot"></span>Simulação</button>
     <button data-view="receita"><span class="dot"></span>Receita</button>
+    <button data-view="crescimento"><span class="dot"></span>Crescimento</button>
     <button data-view="orcamento"><span class="dot"></span>Orçamento 2027</button>
     <button data-view="caixa"><span class="dot"></span>Caixa e competência</button>
     <button data-view="lancamentos"><span class="dot"></span>Lançamentos</button>
@@ -974,6 +984,39 @@ table.lst tr.tot td{font-weight:700;border-top:2px solid var(--ink);border-botto
     </div>
   </div>
 
+  <!-- CRESCIMENTO -->
+  <section class="view" data-view="crescimento">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <p class="eyebrow">Evolução da empresa</p>
+          <h2>Crescimento ano a ano</h2>
+          <p class="muted" style="margin:6px 0 0" id="creBase">Cada mês comparado com o mesmo mês do ano anterior.</p>
+        </div>
+        <div class="cli-filters">
+          <label>Regime<select id="creRegime" onchange="renderCrescimento()"><option value="competencia">Competência (nota emitida)</option><option value="caixa">Caixa (dinheiro recebido/pago)</option></select></label>
+          <label>Ano<select id="creAno" onchange="renderCrescimento()"></select></label>
+          <button class="btn ghost" onclick="carregarCrescimento()">Atualizar</button>
+        </div>
+      </div>
+      <div class="kpis" id="kpisCre"></div>
+      <p class="muted" id="creNotaPeriodo" style="margin-top:10px"></p>
+    </div>
+    <div class="card" style="margin-top:18px">
+      <div class="card-head"><div><p class="eyebrow">Mês a mês</p><h2 id="creGrafTit">Faturamento e despesas</h2></div><span class="muted" id="creGrafNota"></span></div>
+      <div class="chart-h"><canvas id="gCrescimento"></canvas></div>
+    </div>
+    <div class="card" style="margin-top:18px">
+      <div class="card-head"><div><p class="eyebrow">Comparativo mensal</p><h2 id="creTabTit">Este ano x ano anterior</h2></div><span class="muted">* mês atual parcial</span></div>
+      <div class="table-scroll"><table class="lst cre-tab" id="tCreMes"></table></div>
+    </div>
+    <div class="card" style="margin-top:18px">
+      <div class="card-head"><div><p class="eyebrow">Histórico</p><h2>Quanto a empresa cresceu em cada ano</h2></div></div>
+      <div class="table-scroll"><table class="lst cre-tab" id="tCreAnos"></table></div>
+      <p class="muted" style="margin-top:10px;font-size:12px">Anos fechados comparam o ano inteiro. O ano corrente compara só os meses já fechados com os mesmos meses do ano anterior, para não distorcer. O primeiro ano da base pode estar incompleto se o Omie começou a ser usado no meio dele.</p>
+    </div>
+  </section>
+
   <!-- REDUÇÃO DE CUSTOS -->
   <section class="view" data-view="custos">
     <div class="card">
@@ -1094,6 +1137,7 @@ const TITLES={
   insights:['Insights e ações','Prioridades da semana, trade-offs e plano de execução'],
   simulacao:['Simulação','Simulador de faturamento e receita recorrente até dezembro'],
   receita:['Receita','De onde vem o dinheiro, produto a produto'],
+  crescimento:['Crescimento','Evolução ano a ano: cada mês comparado com o mesmo mês do ano anterior'],
   orcamento:['Orçamento 2027','Plano por área e linha, com visão anual, acumulada e mensal'],
   caixa:['Caixa e competência','O que já passou pelo caixa x o que foi faturado'],
   lancamentos:['Lançamentos','Todas as receitas e despesas do Omie, com filtros e exportação'],
@@ -1124,6 +1168,7 @@ function go(view){
   if(view==='simulacao'&&simD)setTimeout(()=>simRender(),60);
   if(view==='lancamentos')setTimeout(()=>carregarLancamentos(lancPaginaAtual||1),60);
   if(view==='clientes-receita')setTimeout(()=>carregarClientesReceita(),60);
+  if(view==='crescimento')setTimeout(()=>creD?renderCrescimento():carregarCrescimento(),60);
   if(view==='receita')setTimeout(()=>recD?renderReceita(recD):carregarReceita(),60);
   if(view==='colaboradores')setTimeout(()=>colD?renderColab():carregarColab(),60);
   if(view==='custos')setTimeout(carregarCustos,60);
@@ -2345,6 +2390,78 @@ function renderRecMensal(d){
     '</tbody>';
   const fc=d.fonteCompetencia;document.getElementById('recMensalNota').title=fc?(fc.nfse?`Competência pela data da NFS-e: ${fc.nfse} notas, ${fc.titulosComNota} títulos ligados à nota, ${fc.titulosSemNota} títulos sem nota (usam a emissão do título), ${fc.notasSemTitulo} notas sem título.`:'NFS-e indisponível: usando a emissão do título. '+(fc.erro||'')):'';
   document.getElementById('recMensalNota').textContent=(fc&&!fc.nfse?'⚠ sem NFS-e · ':'')+(meses.length-futuros.length)+' meses'+(futuros.length?' + '+futuros.length+' à frente (já lançado no Omie, fora do total)':'')+' · * mês atual parcial';
+}
+
+// ---------- Crescimento ano a ano ----------
+let creD=null;
+async function carregarCrescimento(){
+  document.getElementById('kpisCre').innerHTML=kpi('Carregando','…','Montando a série de todos os anos');
+  try{const r=await fetch('/api/crescimento');const j=await r.json();if(!r.ok)throw new Error(j.erro||'falha');creD=j;
+    const sel=document.getElementById('creAno');const atual=sel.value;
+    sel.innerHTML=[...j.anos].reverse().map(a=>`<option${String(a)===atual?' selected':''}>${a}</option>`).join('');
+    renderCrescimento();
+  }catch(e){document.getElementById('kpisCre').innerHTML=kpi('Erro','—',simEsc(e.message),'neg')}
+}
+function renderCrescimento(){
+  if(!creD)return;
+  const reg=document.getElementById('creRegime').value,A=Number(document.getElementById('creAno').value||creD.anoAtual),B=A-1;
+  const M=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  const vazio={receita:Array(12).fill(0),despesa:Array(12).fill(0)};
+  const da=(creD.dados[A]||{})[reg]||vazio,db=(creD.dados[B]||{})[reg]||vazio;
+  const corrente=A===creD.anoAtual,mesAt=creD.mesAtual;
+  // Meses comparáveis: no ano corrente, só os já fechados.
+  const n=corrente?mesAt-1:12;
+  const soma=(arr,k)=>arr.slice(0,k).reduce((x,y)=>x+y,0);
+  const vr=(a,b)=>b?(a-b)/Math.abs(b):null;
+  const pctT=v=>v==null?'—':(v>0?'+':'')+(v*100).toFixed(1).replace('.',',')+'%';
+  const cor=(v,inverso)=>v==null?'':((inverso?-v:v)>0?'pos':(inverso?-v:v)<0?'neg':'');
+  const rA=soma(da.receita,n),rB=soma(db.receita,n),dA=soma(da.despesa,n),dB=soma(db.despesa,n);
+  const temB=!!creD.dados[B];
+  const per=n===12?'ano inteiro':`jan a ${M[n-1]}`;
+  // Crescimento do ano anterior (ano fechado contra o anterior a ele).
+  const dc=(creD.dados[B-1]||{})[reg];
+  const crescAnt=temB&&dc?vr(soma(db.receita,12),soma(dc.receita,12)):null;
+  document.getElementById('kpisCre').innerHTML=
+    kpi(`Faturamento ${A}`,k$(rA),temB?`${pctT(vr(rA,rB))} vs ${k$(rB)} em ${B} (${per})`:'Sem dados do ano anterior',cor(vr(rA,rB)))+
+    kpi(`Despesas ${A}`,k$(dA),temB?`${pctT(vr(dA,dB))} vs ${k$(dB)} em ${B} (${per})`:'Sem dados do ano anterior',cor(vr(dA,dB),true))+
+    kpi(`Resultado ${A}`,k$(rA-dA),temB?`${k$(rB-dB)} em ${B} · margem ${rA?Math.round((rA-dA)/rA*100):0}% vs ${rB?Math.round((rB-dB)/rB*100):0}%`:'—',rA-dA>=0?'pos':'neg')+
+    kpi(`Crescimento de ${B}`,crescAnt==null?'—':pctT(crescAnt),crescAnt==null?'Sem base de '+(B-1):`Faturamento ${B} contra ${B-1}, ano inteiro`,cor(crescAnt));
+  document.getElementById('creNotaPeriodo').textContent=corrente&&n<12?`Comparação justa: ${A} e ${B} somados só de jan a ${M[n-1]} (meses fechados). ${M[mesAt-1]}/${String(A).slice(2)} está em andamento e aparece na tabela, mas fica fora dos totais.`:'';
+  document.getElementById('creBase').textContent=reg==='competencia'?'Competência: faturamento pela data de emissão da nota fiscal; despesas pelo mês a que se referem (folha no mês trabalhado).':'Caixa: o que de fato entrou e saiu da conta, pela data do pagamento.';
+  // Gráfico
+  charts.cre&&charts.cre.destroy();
+  const C=css('--brand')||'#1f5c4a',C2='#b9cfc4',N=css('--neg')||'#c14a34';
+  charts.cre=new Chart(document.getElementById('gCrescimento'),{data:{labels:M,datasets:[
+    {type:'bar',label:`Faturou ${A}`,data:da.receita.map((v,i)=>corrente&&i>=mesAt?null:v),backgroundColor:C,borderRadius:4,order:2},
+    {type:'bar',label:`Faturou ${B}`,data:db.receita,backgroundColor:C2,borderRadius:4,order:2},
+    {type:'line',label:`Gastou ${A}`,data:da.despesa.map((v,i)=>corrente&&i>=mesAt?null:v),borderColor:N,backgroundColor:N,tension:.3,pointRadius:3,order:1},
+    {type:'line',label:`Gastou ${B}`,data:db.despesa,borderColor:N,borderDash:[5,4],backgroundColor:'#fff',tension:.3,pointRadius:2,order:1}]},
+    options:{maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+brl(c.raw)}}},scales:{x:{grid:{display:false}},y:{ticks:{callback:x=>k$(x)},grid:{color:'#f0eee6'}}}}});
+  document.getElementById('creGrafTit').textContent=`Faturamento e despesas: ${A} x ${B}`;
+  document.getElementById('creGrafNota').textContent='Barras = faturou · linhas = gastou';
+  // Tabela mês a mês
+  const f=v=>v?k$(v):'<span class="muted">—</span>';
+  const cel=(a,b,inv)=>{const v=vr(a,b);return `<td class="n v ${cor(v,inv)}">${a&&b?pctT(v):'—'}</td>`};
+  let h=`<thead><tr><th></th><th class="grp sep" colspan="3">Faturou</th><th class="grp sep" colspan="3">Gastou</th><th class="grp sep" colspan="3">Resultado</th></tr>
+  <tr><th>Mês</th><th class="n sep">${A}</th><th class="n">${B}</th><th class="n">Var.</th><th class="n sep">${A}</th><th class="n">${B}</th><th class="n">Var.</th><th class="n sep">${A}</th><th class="n">${B}</th><th class="n">Dif.</th></tr></thead><tbody>`;
+  for(let i=0;i<12;i++){
+    const fut=corrente&&i>=mesAt,parc=corrente&&i===mesAt-1;
+    const ra=fut?0:da.receita[i],ga=fut?0:da.despesa[i],rb=db.receita[i],gb=db.despesa[i];
+    h+=`<tr class="${fut?'fut':parc?'parcial':''}"><td>${M[i]}${parc?'*':''}</td><td class="n sep">${f(ra)}</td><td class="n">${f(rb)}</td>${fut?'<td class="n">—</td>':cel(ra,rb)}<td class="n sep">${f(ga)}</td><td class="n">${f(gb)}</td>${fut?'<td class="n">—</td>':cel(ga,gb,true)}<td class="n sep ${ra-ga<0&&!fut?'neg':''}">${fut?'—':k$(ra-ga)}</td><td class="n ${rb-gb<0?'neg':''}">${rb||gb?k$(rb-gb):'—'}</td><td class="n v ${fut?'':cor((ra-ga)-(rb-gb))}">${fut||!(rb||gb)?'—':((ra-ga)-(rb-gb)>0?'+':'')+k$((ra-ga)-(rb-gb))}</td></tr>`;
+  }
+  h+=`<tr class="tot"><td>Total ${per}</td><td class="n sep">${k$(rA)}</td><td class="n">${k$(rB)}</td>${cel(rA,rB)}<td class="n sep">${k$(dA)}</td><td class="n">${k$(dB)}</td>${cel(dA,dB,true)}<td class="n sep">${k$(rA-dA)}</td><td class="n">${k$(rB-dB)}</td><td class="n v ${cor((rA-dA)-(rB-dB))}">${((rA-dA)-(rB-dB)>0?'+':'')+k$((rA-dA)-(rB-dB))}</td></tr></tbody>`;
+  document.getElementById('tCreMes').innerHTML=h;
+  document.getElementById('creTabTit').textContent=`${A} x ${B}`;
+  // Histórico por ano
+  const anos=creD.anos;
+  let t='<thead><tr><th>Ano</th><th class="n">Faturamento</th><th class="n">Crescimento</th><th class="n">Despesas</th><th class="n">Crescimento</th><th class="n">Resultado</th><th class="n">Margem</th></tr></thead><tbody>';
+  anos.forEach(a=>{
+    const x=creD.dados[a][reg],y=(creD.dados[a-1]||{})[reg];
+    const k=a===creD.anoAtual?mesAt-1:12;
+    const r=soma(x.receita,k),g=soma(x.despesa,k),ry=y?soma(y.receita,k):0,gy=y?soma(y.despesa,k):0;
+    t+=`<tr${a===A?' style="background:#fcfbf7"':''}><td><b>${a}</b>${k<12?` <span class="muted">(jan–${M[k-1]})</span>`:''}</td><td class="n">${k$(r)}</td><td class="n v ${cor(y?vr(r,ry):null)}">${y&&ry?pctT(vr(r,ry)):'—'}</td><td class="n">${k$(g)}</td><td class="n v ${cor(y?vr(g,gy):null,true)}">${y&&gy?pctT(vr(g,gy)):'—'}</td><td class="n ${r-g<0?'neg':''}">${k$(r-g)}</td><td class="n">${r?Math.round((r-g)/r*100)+'%':'—'}</td></tr>`;
+  });
+  document.getElementById('tCreAnos').innerHTML=t+'</tbody>';
 }
 
 // ---------- Redução de custos ----------
