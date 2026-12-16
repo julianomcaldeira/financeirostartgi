@@ -168,7 +168,7 @@ table.lst tr.tot td{font-weight:700;border-top:2px solid var(--ink);border-botto
 #tOrcamentoPV tr.tot td{font-weight:700;background:#fcfbf7;border-top:1px solid var(--ink)}
 #tOrcamentoPV .sub{display:block;font-size:9px;color:var(--muted);font-weight:500;letter-spacing:0;text-transform:none}
 
-.fc-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+.fc-grid{display:grid;grid-template-columns:2fr 3fr;gap:18px;margin-top:18px}
 @media(max-width:1000px){.fc-grid{grid-template-columns:1fr}}
 .fc-prem{display:grid;gap:10px;font-size:13px}
 .fc-prem div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:8px}
@@ -176,6 +176,13 @@ table.lst tr.tot td{font-weight:700;border-top:2px solid var(--ink);border-botto
 .fc-prem b{font-variant-numeric:tabular-nums;white-space:nowrap}
 .fc-prem p{margin:4px 0 0;font-size:12px;color:var(--muted);line-height:1.5}
 #tFc tr.cen td{font-weight:700}
+#tFcCtr th,#tFcCtr td{padding-left:14px;padding-right:14px;white-space:nowrap}
+#tFcCtr th:first-child,#tFcCtr td:first-child{padding-left:0;white-space:normal}
+#tFcCtr td.cli{font-size:12.5px;line-height:1.35}
+#tFcCtr .peso{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+#tFcCtr .peso i{display:block;height:6px;border-radius:3px;background:var(--brand2);min-width:2px}
+#tFcCtr .peso span{width:34px;text-align:right;font-variant-numeric:tabular-nums}
+#tFcCtr td.vig.risco{color:var(--warn);font-weight:700}
 #tFc tr.orc td{color:var(--brand)}
 .cre-tab{min-width:980px}
 .cre-tab th,.cre-tab td{padding-left:10px;padding-right:10px;white-space:nowrap}
@@ -2489,8 +2496,11 @@ function renderForecast(){
     ['Ritmo de crescimento do MRR',pctT(P.ritmoMrrMensal)+' ao mês','Composto dos últimos 12 meses. Usado no cenário otimista.'],
     ['Avulso típico por mês',`${k$(P.avulsoMediana)} (mediana) · ${k$(P.avulsoMedia)} (média)`,'Implantação, projetos e pesquisa dos últimos 12 meses. Base usa a mediana; otimista, a média. Conservador só conta o que já está lançado.'],
   ].map(([a,b,c])=>`<div><span>${a}<p>${c}</p></span><b>${b}</b></div>`).join('');
-  document.getElementById('tFcCtr').innerHTML='<thead><tr><th>Cliente</th><th class="n">Valor/mês</th><th class="n">% do MRR</th><th>Vigência até</th></tr></thead><tbody>'+
-    (fcD.maioresContratos||[]).map(c=>`<tr><td>${simEsc(c.cliente)}</td><td class="n">${brl2(c.valorMes)}</td><td class="n">${P.mrr?Math.round(c.valorMes/P.mrr*100)+'%':'—'}</td><td>${c.fim?dataBR(c.fim):'<span class="muted">sem fim</span>'}</td></tr>`).join('')+'</tbody>';
+  const lim12=fcD.meses[fcD.meses.length-1].mes,maxP=Math.max(...(fcD.maioresContratos||[]).map(c=>c.valorMes),1);
+  const tit=t=>t.toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).replace(/\b(S\.?a\.?|Ltda)\b/gi,x=>x.toUpperCase());
+  document.getElementById('tFcCtr').innerHTML='<thead><tr><th>Cliente</th><th class="n">Valor/mês</th><th class="n">Peso no MRR</th><th class="n">Vigência até</th></tr></thead><tbody>'+
+    (fcD.maioresContratos||[]).map(c=>{const p=P.mrr?c.valorMes/P.mrr:0,risco=c.fim&&c.fim.slice(0,7)<=lim12;
+      return `<tr><td class="cli">${simEsc(tit(c.cliente))}</td><td class="n">${brl2(c.valorMes)}</td><td class="n"><div class="peso"><i style="width:${Math.round(c.valorMes/maxP*70)}px"></i><span>${Math.round(p*100)}%</span></div></td><td class="n vig${risco?' risco':''}" ${risco?'title="Termina nos próximos 12 meses"':''}>${c.fim?dataBR(c.fim):'<span class="muted">sem fim</span>'}${risco?' ⚠':''}</td></tr>`}).join('')+'</tbody>';
   const sa=fcD.contratosSaindo||[];
   document.getElementById('fcSaindo').innerHTML=sa.length?`<b>Atenção:</b> ${sa.length} contrato(s) com vigência terminando nos próximos 12 meses (${k$(sa.reduce((a,c)=>a+c.valorMes,0))}/mês). O cenário conservador já tira esse valor depois do fim: ${sa.map(c=>simEsc(c.cliente)+' em '+dataBR(c.fim)).join(', ')}.`:'Nenhum contrato ativo com fim de vigência nos próximos 12 meses.';
 }
