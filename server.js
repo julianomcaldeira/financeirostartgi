@@ -998,7 +998,8 @@ async function montarDados() {
     rescisoes,
     lancamentos,
     produtosReceita: produtosReceita.slice(0, 12),
-    contratos: { total: contratosOmie.length, ativos: ctrAtivos.length, mrr: mrrContratado, arr: mrrContratado * 12, mrrPorMes },
+    contratos: { total: contratosOmie.length, ativos: ctrAtivos.length, mrr: mrrContratado, arr: mrrContratado * 12, mrrPorMes,
+      lista: ctrAtivos.map(c => { const cab = c.cabecalho || {}; return { cliente: nomeCli[cab.nCodCli] || `Cliente ${cab.nCodCli || ''}`.trim(), numero: cab.cNumCtr || '', valorMes: Number(cab.nValTotMes || 0), inicio: iso(dt(cab.dVigInicial)), fim: iso(dt(cab.dVigFinal)) }; }).sort((a, b) => b.valorMes - a.valorMes) },
     recorrente: {
       receita12: receitaRecorrente12,
       participacao: receitaRecorrente12 / (receita12 || 1),
@@ -1647,6 +1648,84 @@ function analiseCrescimento(d) {
 
 app.get('/api/crescimento', async (req, res) => {
   try { res.json(analiseCrescimento(await dados())); }
+  catch (e) { res.status(500).json({ erro: e.message }); }
+});
+
+// Forecast de faturamento (competência): mês atual + 12 meses à frente, em 3 cenários.
+// Recorrente: MRR dos contratos ativos, ajustado pela taxa histórica de faturamento sobre o MRR.
+// Avulso: o que já está lançado no contas a receber + o típico do histórico (base: mediana; otimista: média).
+function analiseForecast(d) {
+  const hoje = new Date();
+  const mk = (a, m) => `${a}-${String(m + 1).padStart(2, '0')}`;
+  const mesAt = mk(hoje.getFullYear(), hoje.getMonth());
+  const passados = [], futuros = [];
+  for (let i = 12; i >= 1; i--) { const x = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1); passados.push(mk(x.getFullYear(), x.getMonth())); }
+  for (let i = 0; i <= 12; i++) { const x = new Date(hoje.getFullYear(), hoje.getMonth() + i, 1); futuros.push(mk(x.getFullYear(), x.getMonth())); }
+  const rec = {}, av = {};
+  const recorrente = cat => /mensalidade/i.test(cat || '');
+  for (const l of d.lancamentos || []) {
+    if (l.tipo !== 'receita' || NAO_OPERACIONAL.test(l.categoria || '')) continue;
+    const m = String(l.competencia || l.emissao || l.vencimento || '').slice(0, 7);
+    if (!m) continue;
+    const alvo = recorrente(l.categoria) ? rec : av;
+    alvo[m] = (alvo[m] || 0) + Number(l.valor || 0);
+  }
+  for (const n of d.fonteCompetencia?.notasSemTituloLista || []) { const m = String(n.data instanceof Date ? n.data.toISOString() : n.data).slice(0, 7); av[m] = (av[m] || 0) + Number(n.valor || 0); }
+  const ct = d.contratos || {}, mrrHist = ct.mrrPorMes || {};
+  const mrr = Number(ct.mrr || 0);
+  const mediaArr = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+  const mediana = a => { const b = [...a].sort((x, y) => x - y); return b.length ? (b.length % 2 ? b[(b.length - 1) / 2] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2) : 0; };
+  // Quanto do MRR vira faturamento recorrente de fato (atrasos de emissão, descontos, pro rata).
+  const ult6 = passados.slice(-6);
+  const taxas = ult6.map(m => (mrrHist[m]?.mrr ? (rec[m] || 0) / mrrHist[m].mrr : null)).filter(x => x != null && x > 0);
+  const taxaFat = Math.min(1.1, Math.max(0.7, mediana(taxas) || 1));
+  // Crescimento do MRR: média do acréscimo líquido mensal (6 meses) e ritmo composto (12 meses).
+  const serieMrr = passados.map(m => mrrHist[m]?.mrr || 0);
+  const difs = serieMrr.slice(-7).map((v, i, a) => i ? v - a[i - 1] : null).filter(x => x != null);
+  const addMensal = mediaArr(difs);
+  const ini = serieMrr.find(v => v > 0) || 0, n = serieMrr.length - serieMrr.indexOf(ini) - 1;
+  const ritmo = ini && n > 0 && mrr > 0 ? Math.pow(mrr / ini, 1 / n) - 1 : 0;
+  const avHist = passados.map(m => av[m] || 0);
+  const avMediana = mediana(avHist), avMedia = mediaArr(avHist);
+  // Contratos com fim de vigência dentro do horizonte: saem do cenário conservador depois do fim.
+  const lista = ct.lista || [];
+  const saindo = lista.filter(c => c.fim && c.fim.slice(0, 7) >= mesAt && c.fim.slice(0, 7) <= futuros[futuros.length - 1]);
+  const realizado = m => (rec[m] || 0) + (av[m] || 0);
+  const meses = futuros.map((m, k) => {
+    const perdaCons = saindo.filter(c => c.fim.slice(0, 7) < m).reduce((a, c) => a + c.valorMes, 0);
+    const recCons = Math.max(0, (mrr - perdaCons) * taxaFat);
+    const recBase = Math.max(0, (mrr + addMensal * k) * taxaFat);
+    const recOt = Math.max(recBase, mrr * Math.pow(1 + Math.max(ritmo, 0), k) * taxaFat);
+    const lancRec = rec[m] || 0, lancAv = av[m] || 0;
+    const cen = {
+      conservador: Math.max(recCons, lancRec) + lancAv,
+      base: Math.max(recBase, lancRec) + Math.max(lancAv, avMediana),
+      otimista: Math.max(recOt, lancRec) + Math.max(lancAv, avMedia),
+    };
+    if (m === mesAt) for (const k2 of Object.keys(cen)) cen[k2] = Math.max(cen[k2], realizado(m));
+    return { mes: m, atual: m === mesAt, lancadoRecorrente: lancRec, lancadoAvulso: lancAv, recorrenteBase: recBase, avulsoEstimado: Math.max(0, avMediana - lancAv), realizadoAteAgora: m === mesAt ? realizado(m) : null, ...cen };
+  });
+  const historico = passados.map(m => ({ mes: m, recorrente: rec[m] || 0, avulso: av[m] || 0, total: realizado(m), mrr: mrrHist[m]?.mrr || 0 }));
+  // Fechamento do ano corrente e projeção do próximo ano.
+  const anoAt = hoje.getFullYear();
+  const realizadoAno = Object.keys({ ...rec, ...av }).filter(m => m.startsWith(anoAt + '-') && m < mesAt).reduce((a, m) => a + realizado(m), 0);
+  const somaCen = (filtro, c) => meses.filter(x => filtro(x.mes)).reduce((a, x) => a + x[c], 0);
+  const fechamento = c => realizadoAno + somaCen(m => m.startsWith(anoAt + '-'), c);
+  const proximo = c => somaCen(m => m.startsWith((anoAt + 1) + '-'), c);
+  const mesesProx = meses.filter(x => x.mes.startsWith((anoAt + 1) + '-')).length;
+  return {
+    atualizadoEm: d.atualizadoEm, mesAtual: mesAt, anoAtual: anoAt,
+    premissas: { mrr, arr: mrr * 12, contratosAtivos: ct.ativos || 0, taxaFaturamentoSobreMrr: taxaFat, acrescimoMrrMensal: addMensal, ritmoMrrMensal: ritmo, avulsoMediana: avMediana, avulsoMedia: avMedia },
+    historico, meses,
+    fechamentoAno: { ano: anoAt, realizado: realizadoAno, conservador: fechamento('conservador'), base: fechamento('base'), otimista: fechamento('otimista') },
+    proximoAno: { ano: anoAt + 1, meses: mesesProx, conservador: proximo('conservador'), base: proximo('base'), otimista: proximo('otimista') },
+    contratosSaindo: saindo,
+    maioresContratos: lista.slice(0, 10),
+  };
+}
+
+app.get('/api/forecast', async (req, res) => {
+  try { res.json(analiseForecast(await dados())); }
   catch (e) { res.status(500).json({ erro: e.message }); }
 });
 
