@@ -168,7 +168,7 @@ table.lst tr.tot td{font-weight:700;border-top:2px solid var(--ink);border-botto
 #tOrcamentoPV tr.tot td{font-weight:700;background:#fcfbf7;border-top:1px solid var(--ink)}
 #tOrcamentoPV .sub{display:block;font-size:9px;color:var(--muted);font-weight:500;letter-spacing:0;text-transform:none}
 
-.fc-grid{display:grid;grid-template-columns:2fr 3fr;gap:18px;margin-top:18px}
+.fc-grid{display:grid;grid-template-columns:1fr;gap:18px;margin-top:18px}
 .fc-grid>.card{min-width:0}
 @media(max-width:1000px){.fc-grid{grid-template-columns:1fr}}
 .fc-prem{display:grid;gap:10px;font-size:13px}
@@ -177,7 +177,7 @@ table.lst tr.tot td{font-weight:700;border-top:2px solid var(--ink);border-botto
 .fc-prem b{font-variant-numeric:tabular-nums;white-space:nowrap}
 .fc-prem p{margin:4px 0 0;font-size:12px;color:var(--muted);line-height:1.5}
 #tFc tr.cen td{font-weight:700}
-#tFcCtr th,#tFcCtr td{padding-left:14px;padding-right:14px;white-space:nowrap}
+table.lst#tFcCtr th,table.lst#tFcCtr td{padding-left:14px;padding-right:14px;white-space:nowrap}
 #tFcCtr th:first-child,#tFcCtr td:first-child{padding-left:0;white-space:normal}
 #tFcCtr td.cli{font-size:12.5px;line-height:1.35}
 #tFcCtr .peso{display:flex;align-items:center;gap:8px;justify-content:flex-end}
@@ -186,8 +186,8 @@ table.lst tr.tot td{font-weight:700;border-top:2px solid var(--ink);border-botto
 #tFcCtr td.vig.risco{color:var(--warn);font-weight:700}
 #tFc tr.orc td{color:var(--brand)}
 .cre-tab{min-width:980px}
-.cre-tab th,.cre-tab td{padding-left:10px;padding-right:10px;white-space:nowrap}
-.cre-tab th:first-child,.cre-tab td:first-child{padding-left:0}
+table.lst.cre-tab th,table.lst.cre-tab td{padding-left:12px;padding-right:12px;white-space:nowrap}
+table.lst.cre-tab th:first-child,table.lst.cre-tab td:first-child{padding-left:0;position:sticky;left:0;background:#fff;z-index:1}
 .cre-tab th.grp{text-align:center;color:var(--brand);background:#f7f3e7;padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .cre-tab td.v{font-size:12px;font-weight:700}
 .cre-tab tr.parcial td{color:var(--muted)}
