@@ -1660,7 +1660,8 @@ function analiseForecast(d) {
   const mesAt = mk(hoje.getFullYear(), hoje.getMonth());
   const passados = [], futuros = [];
   for (let i = 12; i >= 1; i--) { const x = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1); passados.push(mk(x.getFullYear(), x.getMonth())); }
-  for (let i = 0; i <= 12; i++) { const x = new Date(hoje.getFullYear(), hoje.getMonth() + i, 1); futuros.push(mk(x.getFullYear(), x.getMonth())); }
+  // Do mês atual até dezembro do ano seguinte: a projeção é sempre por ano-calendário.
+  for (let i = 0; ; i++) { const x = new Date(hoje.getFullYear(), hoje.getMonth() + i, 1); if (x.getFullYear() > hoje.getFullYear() + 1) break; futuros.push(mk(x.getFullYear(), x.getMonth())); }
   const rec = {}, av = {};
   const recorrente = cat => /mensalidade/i.test(cat || '');
   for (const l of d.lancamentos || []) {
@@ -1721,6 +1722,7 @@ function analiseForecast(d) {
     proximoAno: { ano: anoAt + 1, meses: mesesProx, conservador: proximo('conservador'), base: proximo('base'), otimista: proximo('otimista') },
     contratosSaindo: saindo,
     maioresContratos: lista.slice(0, 10),
+    realizadoPorMes: Object.fromEntries([...new Set([...Object.keys(rec), ...Object.keys(av)])].filter(m => m >= `${anoAt - 1}-01` && m < mesAt).sort().map(m => [m, { recorrente: rec[m] || 0, avulso: av[m] || 0, total: realizado(m) }])),
   };
 }
 

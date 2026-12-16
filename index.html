@@ -1012,6 +1012,7 @@ table.lst.cre-tab th:first-child,table.lst.cre-tab td:first-child{padding-left:0
           <p class="muted" style="margin:6px 0 0">Competência (nota emitida). Recorrente vem dos contratos ativos no Omie; avulso soma o que já está lançado no contas a receber e o típico do histórico. Recalculado a cada atualização do Omie.</p>
         </div>
         <div class="cli-filters">
+          <label>Ano<select id="fcAno" onchange="fcOrc=null;carregarOrcFc().then(renderForecast)"></select></label>
           <label>Cenário da tabela<select id="fcCen" onchange="renderForecast()"><option value="base">Base</option><option value="conservador">Conservador</option><option value="otimista">Otimista</option></select></label>
           <button class="btn ghost" onclick="carregarForecast()">Atualizar</button>
         </div>
@@ -1023,7 +1024,7 @@ table.lst.cre-tab th:first-child,table.lst.cre-tab td:first-child{padding-left:0
       <div class="chart-h"><canvas id="gForecast"></canvas></div>
     </div>
     <div class="card" style="margin-top:18px">
-      <div class="card-head"><div><p class="eyebrow">Próximos 12 meses</p><h2 id="fcTabTit">Projeção mensal</h2></div><span class="muted">* mês atual: o maior entre o já faturado e o projetado</span></div>
+      <div class="card-head"><div><p class="eyebrow">Ano-calendário</p><h2 id="fcTabTit">Projeção mensal</h2></div><span class="muted">Meses passados = realizado · * mês atual: o maior entre o já faturado e o projetado</span></div>
       <div class="table-scroll"><table class="lst cre-tab" id="tFc"></table></div>
     </div>
     <div class="fc-grid">
@@ -1185,7 +1186,7 @@ const TITLES={
   insights:['Insights e ações','Prioridades da semana, trade-offs e plano de execução'],
   simulacao:['Simulação','Simulador de faturamento e receita recorrente até dezembro'],
   receita:['Receita','De onde vem o dinheiro, produto a produto'],
-  forecast:['Forecast','Projeção de faturamento dos próximos 12 meses, em três cenários'],
+  forecast:['Forecast','Projeção de faturamento do ano, jan a dez, em três cenários'],
   crescimento:['Crescimento','Evolução ano a ano: cada mês comparado com o mesmo mês do ano anterior'],
   orcamento:['Orçamento 2027','Plano por área e linha, com visão anual, acumulada e mensal'],
   caixa:['Caixa e competência','O que já passou pelo caixa x o que foi faturado'],
@@ -2444,51 +2445,69 @@ function renderRecMensal(d){
 
 // ---------- Forecast ----------
 let fcD=null,fcOrc=null;
+async function carregarOrcFc(){
+  const A=Number(document.getElementById('fcAno').value);fcOrc=null;
+  try{const o=await fetch('/api/orcamento?ano='+A);if(o.ok){const oj=await o.json();const l=(oj.linhas||[]).find(x=>x.tipo==='receitaBruta');if(l)fcOrc={ano:oj.ano,meses:oj.meses,valores:l.valores,versao:oj.versao}}}catch(e){}
+}
 async function carregarForecast(){
   document.getElementById('kpisFc').innerHTML=kpi('Carregando','…','Projetando o faturamento');
   try{
     const r=await fetch('/api/forecast');const j=await r.json();if(!r.ok)throw new Error(j.erro||'falha');fcD=j;
-    fcOrc=null;try{const o=await fetch('/api/orcamento?ano='+(j.anoAtual+1));if(o.ok){const oj=await o.json();const l=(oj.linhas||[]).find(x=>x.tipo==='receitaBruta');if(l)fcOrc={ano:oj.ano,meses:oj.meses,valores:l.valores,versao:oj.versao}}}catch(e){}
-    renderForecast();
+    const sel=document.getElementById('fcAno'),atual=sel.value,padrao=Number(j.mesAtual.slice(5,7))===12?j.anoAtual+1:j.anoAtual;
+    sel.innerHTML=[j.anoAtual,j.anoAtual+1].map(a=>`<option${String(a)===(atual||String(padrao))?' selected':''}>${a}</option>`).join('');
+    await carregarOrcFc();renderForecast();
   }catch(e){document.getElementById('kpisFc').innerHTML=kpi('Erro','—',simEsc(e.message),'neg')}
 }
 function renderForecast(){
-  if(!fcD)return;const P=fcD.premissas,F=fcD.fechamentoAno,X=fcD.proximoAno,cenSel=document.getElementById('fcCen').value;
+  if(!fcD)return;const P=fcD.premissas,F=fcD.fechamentoAno,cenSel=document.getElementById('fcCen').value;
+  const A=Number(document.getElementById('fcAno').value||fcD.anoAtual);
   const pctT=v=>v==null||!isFinite(v)?'—':(v>0?'+':'')+(v*100).toFixed(1).replace('.',',')+'%';
+  const mesesAno=a=>Array.from({length:12},(_,i)=>`${a}-${String(i+1).padStart(2,'0')}`);
+  const proj=Object.fromEntries(fcD.meses.map(x=>[x.mes,x])),real=fcD.realizadoPorMes||{};
+  // Linha de cada mês do ano: passado = realizado; atual e futuro = projeção.
+  const linhaMes=m=>{const p=proj[m];if(p)return{mes:m,tipo:p.atual?'atual':'futuro',...p};const r=real[m];const v=r?r.total:0;return{mes:m,tipo:'passado',realizado:v,conservador:v,base:v,otimista:v}};
+  const MA=mesesAno(A).map(linhaMes),MB=mesesAno(A-1).map(linhaMes);
+  const tot=(L,c)=>L.reduce((a,x)=>a+(x[c]||0),0);
+  const tA={c:tot(MA,'conservador'),b:tot(MA,'base'),o:tot(MA,'otimista')},tB=tot(MB,'base');
+  const realizadoA=MA.filter(x=>x.tipo==='passado').reduce((a,x)=>a+x.realizado,0);
   const orcTot=fcOrc?fcOrc.valores.reduce((a,b)=>a+b,0):null;
+  const futuroAno=A>fcD.anoAtual;
   document.getElementById('kpisFc').innerHTML=
     kpi('MRR contratado',k$(P.mrr),`${P.contratosAtivos} contratos ativos · ARR ${k$(P.arr)}`)+
-    kpi(`Fechamento ${F.ano}`,k$(F.base),`Realizado ${k$(F.realizado)} + projeção do mês atual · faixa ${k$(F.conservador)} a ${k$(F.otimista)}`)+
-    kpi(`Projeção ${X.ano}`,k$(X.base),`Cenário base${X.meses<12?' ('+X.meses+' meses)':''} · ${pctT(X.base/F.base-1)} sobre ${F.ano}`,X.base>=F.base?'pos':'neg')+
-    kpi(`Faixa ${X.ano}`,`${k$(X.conservador)} – ${k$(X.otimista)}`,'Conservador (só contratado + lançado) a otimista')+
-    (orcTot!=null?kpi(`Orçamento ${fcOrc.ano}`,k$(orcTot),`Forecast base ${pctT(X.base/orcTot-1)} vs orçado (versão #${fcOrc.versao})`,X.base>=orcTot?'pos':'neg'):'');
-  // Gráfico
+    kpi(`Projeção ${A} (base)`,k$(tA.b),futuroAno?`Jan a dez, ${pctT(tA.b/tB-1)} sobre ${A-1} (${k$(tB)})`:`Realizado ${k$(realizadoA)} + projeção do que falta · ${pctT(tA.b/tB-1)} sobre ${A-1}`,tA.b>=tB?'pos':'neg')+
+    kpi(`Faixa ${A}`,`${k$(tA.c)} – ${k$(tA.o)}`,'Conservador (só contratado + lançado) a otimista')+
+    (futuroAno?kpi(`Fechamento ${F.ano}`,k$(F.base),`Realizado ${k$(F.realizado)} + projeção de dezembro`):'')+
+    (orcTot!=null?kpi(`Orçamento ${A}`,k$(orcTot),`Projeção base ${pctT(tA.b/orcTot-1)} vs orçado (versão #${fcOrc.versao})`,tA.b>=orcTot?'pos':'neg'):'');
+  // Gráfico: ano anterior e ano escolhido, jan a dez
   charts.fc&&charts.fc.destroy();
-  const H=fcD.historico,M=fcD.meses,labels=[...H.map(x=>x.mes),...M.map(x=>x.mes)];
-  const nH=H.length,pad=a=>Array(nH).fill(null).concat(a);
-  const C=css('--brand')||'#1f5c4a';
+  const L=[...MB,...MA],C=css('--brand')||'#1f5c4a';
+  const realV=x=>x.tipo==='passado'?x.realizado:x.tipo==='atual'?x.realizadoAteAgora:null;
+  const projV=c=>L.map(x=>x.tipo==='passado'?null:x[c]);
   const ds=[
-    {type:'bar',label:'Realizado',data:[...H.map(x=>x.total),...M.map(x=>x.atual?x.realizadoAteAgora:null)],backgroundColor:C,borderRadius:4,order:3},
-    {type:'line',label:'Base',data:pad(M.map(x=>x.base)),borderColor:'#2f5bb7',backgroundColor:'#2f5bb7',tension:.3,pointRadius:3,order:1},
-    {type:'line',label:'Otimista',data:pad(M.map(x=>x.otimista)),borderColor:'#7fa6e6',borderDash:[4,4],backgroundColor:'rgba(127,166,230,.12)',fill:'+1',tension:.3,pointRadius:0,order:2},
-    {type:'line',label:'Conservador',data:pad(M.map(x=>x.conservador)),borderColor:'#7fa6e6',borderDash:[4,4],backgroundColor:'#7fa6e6',tension:.3,pointRadius:0,order:2}];
-  if(fcOrc){const mp=Object.fromEntries(fcOrc.meses.map((m,i)=>[String(m).slice(0,7),fcOrc.valores[i]]));ds.push({type:'line',label:'Orçamento '+fcOrc.ano,data:labels.map(m=>mp[m]??null),borderColor:'#a96c16',backgroundColor:'#a96c16',pointStyle:'rectRot',pointRadius:3,borderWidth:1.5,order:0})}
-  charts.fc=new Chart(document.getElementById('gForecast'),{data:{labels:labels.map(nomeMes),datasets:ds},options:{maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8}},tooltip:{callbacks:{label:c=>c.raw==null?null:c.dataset.label+': '+brl(c.raw)}}},scales:{x:{grid:{display:false}},y:{ticks:{callback:x=>k$(x)},grid:{color:'#f0eee6'}}}}});
-  document.getElementById('fcGrafNota').textContent='Barras = faturado · linhas = projeção (faixa entre conservador e otimista)';
-  // Tabela
-  const f=v=>v?k$(v):'<span class="muted">—</span>';
-  const linha=(nome,fn,cls='')=>`<tr class="${cls}"><td>${nome}</td>${M.map(x=>`<td class="n">${f(fn(x))}</td>`).join('')}<td class="n"><b>${k$(M.reduce((a,x)=>a+(fn(x)||0),0))}</b></td></tr>`;
+    {type:'bar',label:'Realizado',data:L.map(realV),backgroundColor:C,borderRadius:4,order:3},
+    {type:'line',label:'Base',data:projV('base'),borderColor:'#2f5bb7',backgroundColor:'#2f5bb7',tension:.3,pointRadius:3,order:1},
+    {type:'line',label:'Otimista',data:projV('otimista'),borderColor:'#7fa6e6',borderDash:[4,4],backgroundColor:'rgba(127,166,230,.12)',fill:'+1',tension:.3,pointRadius:0,order:2},
+    {type:'line',label:'Conservador',data:projV('conservador'),borderColor:'#7fa6e6',borderDash:[4,4],backgroundColor:'#7fa6e6',tension:.3,pointRadius:0,order:2}];
   const orcM=fcOrc?Object.fromEntries(fcOrc.meses.map((m,i)=>[String(m).slice(0,7),fcOrc.valores[i]])):null;
-  document.getElementById('tFc').innerHTML=`<thead><tr><th></th>${M.map(x=>`<th class="n">${nomeMes(x.mes)}${x.atual?'*':''}</th>`).join('')}<th class="n">13 meses</th></tr></thead><tbody>`+
-    linha('Recorrente projetado',x=>x.recorrenteBase)+
-    linha('Recorrente já lançado',x=>x.lancadoRecorrente)+
-    linha('Avulso já lançado',x=>x.lancadoAvulso)+
-    linha('Avulso estimado (típico)',x=>x.avulsoEstimado)+
+  if(orcM)ds.push({type:'line',label:'Orçamento '+A,data:L.map(x=>orcM[x.mes]??null),borderColor:'#a96c16',backgroundColor:'#a96c16',pointStyle:'rectRot',pointRadius:3,borderWidth:1.5,order:0});
+  charts.fc=new Chart(document.getElementById('gForecast'),{data:{labels:L.map(x=>nomeMes(x.mes)),datasets:ds},options:{maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8}},tooltip:{callbacks:{label:c=>c.raw==null?null:c.dataset.label+': '+brl(c.raw)}}},scales:{x:{grid:{display:false}},y:{ticks:{callback:x=>k$(x)},grid:{color:'#f0eee6'}}}}});
+  document.getElementById('fcGrafNota').textContent=`${A-1} e ${A}, jan a dez · barras = faturado · linhas = projeção`;
+  // Tabela jan-dez do ano escolhido
+  const f=v=>v?k$(v):'<span class="muted">—</span>';
+  const so=(fn,tipos)=>x=>tipos.includes(x.tipo)?fn(x):null;
+  const linha=(nome,fn,cls='')=>{const vs=MA.map(fn);return `<tr class="${cls}"><td>${nome}</td>${vs.map(v=>`<td class="n">${v==null?'<span class="muted">·</span>':f(v)}</td>`).join('')}<td class="n"><b>${k$(vs.reduce((a,v)=>a+(v||0),0))}</b></td></tr>`};
+  const temPassado=MA.some(x=>x.tipo!=='futuro');
+  document.getElementById('tFc').innerHTML=`<thead><tr><th></th>${MA.map(x=>`<th class="n">${nomeMes(x.mes)}${x.tipo==='atual'?'*':''}</th>`).join('')}<th class="n">Total ${A}</th></tr></thead><tbody>`+
+    (temPassado?linha('Realizado',x=>x.tipo==='passado'?x.realizado:x.tipo==='atual'?x.realizadoAteAgora:null):'')+
+    linha('Recorrente projetado',so(x=>x.recorrenteBase,['atual','futuro']))+
+    linha('Recorrente já lançado',so(x=>x.lancadoRecorrente,['atual','futuro']))+
+    linha('Avulso já lançado',so(x=>x.lancadoAvulso,['atual','futuro']))+
+    linha('Avulso estimado (típico)',so(x=>x.avulsoEstimado,['atual','futuro']))+
     linha('Conservador',x=>x.conservador,cenSel==='conservador'?'cen':'')+
     linha('Base',x=>x.base,cenSel==='base'?'cen':'')+
     linha('Otimista',x=>x.otimista,cenSel==='otimista'?'cen':'')+
-    (orcM?linha('Orçamento '+fcOrc.ano,x=>orcM[x.mes]||0,'orc'):'')+'</tbody>';
-  document.getElementById('fcTabTit').textContent=`Projeção mensal · destaque: ${cenSel}`;
+    (orcM?linha('Orçamento '+A,x=>orcM[x.mes]||0,'orc'):'')+'</tbody>';
+  document.getElementById('fcTabTit').textContent=`Projeção ${A}, jan a dez · destaque: ${cenSel}`;
   // Premissas
   document.getElementById('fcPrem').innerHTML=[
     ['MRR dos contratos ativos',brl2(P.mrr),'Soma do valor mensal dos contratos ativos no Omie.'],
@@ -2501,9 +2520,9 @@ function renderForecast(){
   const tit=t=>t.toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).replace(/\b(S\.?a\.?|Ltda)\b/gi,x=>x.toUpperCase());
   document.getElementById('tFcCtr').innerHTML='<thead><tr><th>Cliente</th><th class="n">Valor/mês</th><th class="n">Peso no MRR</th><th class="n">Vigência até</th></tr></thead><tbody>'+
     (fcD.maioresContratos||[]).map(c=>{const p=P.mrr?c.valorMes/P.mrr:0,risco=c.fim&&c.fim.slice(0,7)<=lim12;
-      return `<tr><td class="cli">${simEsc(tit(c.cliente))}</td><td class="n">${brl2(c.valorMes)}</td><td class="n"><div class="peso"><i style="width:${Math.round(c.valorMes/maxP*70)}px"></i><span>${Math.round(p*100)}%</span></div></td><td class="n vig${risco?' risco':''}" ${risco?'title="Termina nos próximos 12 meses"':''}>${c.fim?dataBR(c.fim):'<span class="muted">sem fim</span>'}${risco?' ⚠':''}</td></tr>`}).join('')+'</tbody>';
+      return `<tr><td class="cli">${simEsc(tit(c.cliente))}</td><td class="n">${brl2(c.valorMes)}</td><td class="n"><div class="peso"><i style="width:${Math.round(c.valorMes/maxP*70)}px"></i><span>${Math.round(p*100)}%</span></div></td><td class="n vig${risco?' risco':''}" ${risco?'title="Termina dentro do horizonte da projeção"':''}>${c.fim?dataBR(c.fim):'<span class="muted">sem fim</span>'}${risco?' ⚠':''}</td></tr>`}).join('')+'</tbody>';
   const sa=fcD.contratosSaindo||[];
-  document.getElementById('fcSaindo').innerHTML=sa.length?`<b>Atenção:</b> ${sa.length} contrato(s) com vigência terminando nos próximos 12 meses (${k$(sa.reduce((a,c)=>a+c.valorMes,0))}/mês). O cenário conservador já tira esse valor depois do fim: ${sa.map(c=>simEsc(c.cliente)+' em '+dataBR(c.fim)).join(', ')}.`:'Nenhum contrato ativo com fim de vigência nos próximos 12 meses.';
+  document.getElementById('fcSaindo').innerHTML=sa.length?`<b>Atenção:</b> ${sa.length} contrato(s) com vigência terminando até dez/${String(fcD.anoAtual+1).slice(2)} (${k$(sa.reduce((a,c)=>a+c.valorMes,0))}/mês). O cenário conservador já tira esse valor depois do fim: ${sa.map(c=>simEsc(c.cliente)+' em '+dataBR(c.fim)).join(', ')}.`:'Nenhum contrato ativo com fim de vigência até dezembro do próximo ano.';
 }
 
 // ---------- Crescimento ano a ano ----------
