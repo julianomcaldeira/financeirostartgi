@@ -191,7 +191,9 @@ table.lst.cre-tab th:first-child,table.lst.cre-tab td:first-child{padding-left:0
 .cre-tab th.grp{text-align:center;color:var(--brand);background:#f7f3e7;padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .cre-tab td.v{font-size:12px;font-weight:700}
 .cre-tab tr.parcial td{color:var(--muted)}
-.cre-tab .kt{cursor:help;border-bottom:1px dotted transparent}.cre-tab .kt:hover{border-bottom-color:var(--muted)}
+.cre-tab .kt{position:relative;cursor:default;border-bottom:1px dotted transparent}
+.cre-tab .kt:hover{border-bottom-color:var(--muted)}
+.cre-tab .kt:hover::after{content:attr(data-full);position:absolute;bottom:calc(100% + 6px);right:0;background:var(--ink,#1d2a25);color:#fff;font-size:12px;font-weight:600;padding:5px 9px;border-radius:7px;white-space:nowrap;z-index:50;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .cre-tab tr.fut td{color:#c9c4b5}
 .cre-tab tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
 .cre-tab td.sep,.cre-tab th.sep{border-left:1px solid var(--line)}
@@ -2588,7 +2590,7 @@ function renderCrescimento(){
   document.getElementById('creGrafTit').textContent=`Faturamento e despesas: ${A} x ${B}`;
   document.getElementById('creGrafNota').textContent='Barras = faturou · linhas = gastou';
   // Tabela mês a mês
-  const kt=v=>`<span class="kt" title="${brl2(v)}">${k$(v)}</span>`;
+  const kt=v=>`<span class="kt" data-full="${brl2(v)}">${k$(v)}</span>`;
   const f=v=>v?kt(v):'<span class="muted">—</span>';
   const cel=(a,b,inv)=>{const v=vr(a,b);return `<td class="n v ${cor(v,inv)}">${a&&b?pctT(v):'—'}</td>`};
   let h=`<thead><tr><th></th><th class="grp sep" colspan="3">Faturou</th><th class="grp sep" colspan="3">Gastou</th><th class="grp sep" colspan="3">Resultado</th></tr>
