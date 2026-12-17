@@ -191,6 +191,7 @@ table.lst.cre-tab th:first-child,table.lst.cre-tab td:first-child{padding-left:0
 .cre-tab th.grp{text-align:center;color:var(--brand);background:#f7f3e7;padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .cre-tab td.v{font-size:12px;font-weight:700}
 .cre-tab tr.parcial td{color:var(--muted)}
+.cre-tab .kt{cursor:help;border-bottom:1px dotted transparent}.cre-tab .kt:hover{border-bottom-color:var(--muted)}
 .cre-tab tr.fut td{color:#c9c4b5}
 .cre-tab tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
 .cre-tab td.sep,.cre-tab th.sep{border-left:1px solid var(--line)}
@@ -2587,7 +2588,8 @@ function renderCrescimento(){
   document.getElementById('creGrafTit').textContent=`Faturamento e despesas: ${A} x ${B}`;
   document.getElementById('creGrafNota').textContent='Barras = faturou · linhas = gastou';
   // Tabela mês a mês
-  const f=v=>v?k$(v):'<span class="muted">—</span>';
+  const kt=v=>`<span class="kt" title="${brl2(v)}">${k$(v)}</span>`;
+  const f=v=>v?kt(v):'<span class="muted">—</span>';
   const cel=(a,b,inv)=>{const v=vr(a,b);return `<td class="n v ${cor(v,inv)}">${a&&b?pctT(v):'—'}</td>`};
   let h=`<thead><tr><th></th><th class="grp sep" colspan="3">Faturou</th><th class="grp sep" colspan="3">Gastou</th><th class="grp sep" colspan="3">Resultado</th></tr>
   <tr><th>Mês</th><th class="n sep">${A}</th><th class="n">${B}</th><th class="n">Var.</th><th class="n sep">${A}</th><th class="n">${B}</th><th class="n">Var.</th><th class="n sep">${A}</th><th class="n">${B}</th><th class="n">Dif.</th></tr></thead><tbody>`;
@@ -2596,9 +2598,9 @@ function renderCrescimento(){
     const ra=fut?0:da.receita[i],ga=fut?0:da.despesa[i];
     // Mês em andamento: compara com o mesmo mês do ano anterior até o mesmo dia.
     const rb=parc&&mesAtB?mesAtB.receita:db.receita[i],gb=parc&&mesAtB?mesAtB.despesa:db.despesa[i];
-    h+=`<tr class="${fut?'fut':''}"><td>${M[i]}${parc&&ah?` <span class="muted" style="font-size:11px">até ${Number(creD.ateHoje.dia.slice(8,10))}</span>`:''}</td><td class="n sep">${f(ra)}</td><td class="n">${f(rb)}</td>${fut?'<td class="n">—</td>':cel(ra,rb)}<td class="n sep">${f(ga)}</td><td class="n">${f(gb)}</td>${fut?'<td class="n">—</td>':cel(ga,gb,true)}<td class="n sep ${ra-ga<0&&!fut?'neg':''}">${fut?'—':k$(ra-ga)}</td><td class="n ${rb-gb<0?'neg':''}">${rb||gb?k$(rb-gb):'—'}</td><td class="n v ${fut?'':cor((ra-ga)-(rb-gb))}">${fut||!(rb||gb)?'—':((ra-ga)-(rb-gb)>0?'+':'')+k$((ra-ga)-(rb-gb))}</td></tr>`;
+    h+=`<tr class="${fut?'fut':''}"><td>${M[i]}${parc&&ah?` <span class="muted" style="font-size:11px">até ${Number(creD.ateHoje.dia.slice(8,10))}</span>`:''}</td><td class="n sep">${f(ra)}</td><td class="n">${f(rb)}</td>${fut?'<td class="n">—</td>':cel(ra,rb)}<td class="n sep">${f(ga)}</td><td class="n">${f(gb)}</td>${fut?'<td class="n">—</td>':cel(ga,gb,true)}<td class="n sep ${ra-ga<0&&!fut?'neg':''}">${fut?'—':kt(ra-ga)}</td><td class="n ${rb-gb<0?'neg':''}">${rb||gb?kt(rb-gb):'—'}</td><td class="n v ${fut?'':cor((ra-ga)-(rb-gb))}">${fut||!(rb||gb)?'—':((ra-ga)-(rb-gb)>0?'+':'')+kt((ra-ga)-(rb-gb))}</td></tr>`;
   }
-  h+=`<tr class="tot"><td>Total ${per}</td><td class="n sep">${k$(rA)}</td><td class="n">${k$(rB)}</td>${cel(rA,rB)}<td class="n sep">${k$(dA)}</td><td class="n">${k$(dB)}</td>${cel(dA,dB,true)}<td class="n sep">${k$(rA-dA)}</td><td class="n">${k$(rB-dB)}</td><td class="n v ${cor((rA-dA)-(rB-dB))}">${((rA-dA)-(rB-dB)>0?'+':'')+k$((rA-dA)-(rB-dB))}</td></tr></tbody>`;
+  h+=`<tr class="tot"><td>Total ${per}</td><td class="n sep">${kt(rA)}</td><td class="n">${kt(rB)}</td>${cel(rA,rB)}<td class="n sep">${kt(dA)}</td><td class="n">${kt(dB)}</td>${cel(dA,dB,true)}<td class="n sep">${kt(rA-dA)}</td><td class="n">${kt(rB-dB)}</td><td class="n v ${cor((rA-dA)-(rB-dB))}">${((rA-dA)-(rB-dB)>0?'+':'')+kt((rA-dA)-(rB-dB))}</td></tr></tbody>`;
   document.getElementById('tCreMes').innerHTML=h;
   document.getElementById('creTabTit').textContent=`${A} x ${B}`;
   // Histórico por ano
@@ -2609,7 +2611,7 @@ function renderCrescimento(){
     const atual=a===creD.anoAtual&&creD.ateHoje,ahx=atual?creD.ateHoje[reg]||{}:null;
     let r=soma(x.receita,12),g=soma(x.despesa,12),ry=y?soma(y.receita,12):0,gy=y?soma(y.despesa,12):0;
     if(atual){r=(ahx[a]||{}).receita||0;g=(ahx[a]||{}).despesa||0;ry=(ahx[a-1]||{}).receita||0;gy=(ahx[a-1]||{}).despesa||0}
-    t+=`<tr${a===A?' style="background:#fcfbf7"':''}><td><b>${a}</b>${atual?` <span class="muted">(até ${Number(creD.ateHoje.dia.slice(8,10))}/${M[mesAt-1]})</span>`:''}</td><td class="n">${k$(r)}</td><td class="n v ${cor(y?vr(r,ry):null)}">${y&&ry?pctT(vr(r,ry)):'—'}</td><td class="n">${k$(g)}</td><td class="n v ${cor(y?vr(g,gy):null,true)}">${y&&gy?pctT(vr(g,gy)):'—'}</td><td class="n ${r-g<0?'neg':''}">${k$(r-g)}</td><td class="n">${r?Math.round((r-g)/r*100)+'%':'—'}</td></tr>`;
+    t+=`<tr${a===A?' style="background:#fcfbf7"':''}><td><b>${a}</b>${atual?` <span class="muted">(até ${Number(creD.ateHoje.dia.slice(8,10))}/${M[mesAt-1]})</span>`:''}</td><td class="n">${kt(r)}</td><td class="n v ${cor(y?vr(r,ry):null)}">${y&&ry?pctT(vr(r,ry)):'—'}</td><td class="n">${kt(g)}</td><td class="n v ${cor(y?vr(g,gy):null,true)}">${y&&gy?pctT(vr(g,gy)):'—'}</td><td class="n ${r-g<0?'neg':''}">${kt(r-g)}</td><td class="n">${r?Math.round((r-g)/r*100)+'%':'—'}</td></tr>`;
   });
   document.getElementById('tCreAnos').innerHTML=t+'</tbody>';
   const no=creD.naoOperacional||[];
