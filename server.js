@@ -1624,13 +1624,28 @@ function analiseCrescimento(d) {
     a[regime][tipo][mes - 1] += valor;
   };
   const hojeIso = new Date().toISOString().slice(0, 10);
+  // Acumulado do ano até hoje, e do ano anterior até o mesmo dia: inclui o mês corrente sem distorcer a comparação.
+  const diaMes = hojeIso.slice(5), anoHoje = Number(hojeIso.slice(0, 4));
+  const ytd = { competencia: {}, caixa: {} };
+  const addYtd = (regime, tipo, data, valor) => {
+    if (!data || !valor) return;
+    const iso = String(data instanceof Date ? data.toISOString() : data).slice(0, 10);
+    const ano = Number(iso.slice(0, 4));
+    if ((ano !== anoHoje && ano !== anoHoje - 1) || iso.slice(5) > diaMes) return;
+    const k = ytd[regime][ano] = ytd[regime][ano] || { receita: 0, despesa: 0 };
+    k[tipo] += valor;
+  };
   for (const l of d.lancamentos || []) {
     const tipo = l.tipo === 'receita' ? 'receita' : 'despesa';
     if (NAO_OPERACIONAL.test(l.categoria || '')) { const k = `${tipo}: ${l.categoria}`; naoOperacional[k] = (naoOperacional[k] || 0) + Number(l.valor || 0); continue; }
     add('competencia', tipo, l.competencia || l.emissao || l.vencimento, Number(l.valor || 0));
-    if (Number(l.valorPago) > 0 && (l.pagamento || l.vencimento) <= hojeIso) add('caixa', tipo, l.pagamento || l.vencimento, Number(l.valorPago));
+    addYtd('competencia', tipo, l.competencia || l.emissao || l.vencimento, Number(l.valor || 0));
+    if (Number(l.valorPago) > 0 && (l.pagamento || l.vencimento) <= hojeIso) {
+      add('caixa', tipo, l.pagamento || l.vencimento, Number(l.valorPago));
+      addYtd('caixa', tipo, l.pagamento || l.vencimento, Number(l.valorPago));
+    }
   }
-  for (const n of d.fonteCompetencia?.notasSemTituloLista || []) add('competencia', 'receita', n.data, Number(n.valor || 0));
+  for (const n of d.fonteCompetencia?.notasSemTituloLista || []) { add('competencia', 'receita', n.data, Number(n.valor || 0)); addYtd('competencia', 'receita', n.data, Number(n.valor || 0)); }
   const hoje = new Date();
   // Só anos com movimento real, até o ano corrente.
   const lista = Object.keys(anos).map(Number).filter(a => a <= hoje.getFullYear())
@@ -1642,6 +1657,7 @@ function analiseCrescimento(d) {
     anos: lista,
     dados: Object.fromEntries(lista.map(a => [a, anos[a]])),
     fonteCompetencia: d.fonteCompetencia ? { nfse: d.fonteCompetencia.nfse, erro: d.fonteCompetencia.erro } : null,
+    ateHoje: { dia: hojeIso, ...ytd },
     naoOperacional: Object.entries(naoOperacional).map(([nome, valor]) => ({ nome, valor: Math.round(valor) })).sort((a, b) => b.valor - a.valor),
   };
 }

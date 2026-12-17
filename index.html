@@ -1056,13 +1056,13 @@ table.lst.cre-tab th:first-child,table.lst.cre-tab td:first-child{padding-left:0
       <div class="chart-h"><canvas id="gCrescimento"></canvas></div>
     </div>
     <div class="card" style="margin-top:18px">
-      <div class="card-head"><div><p class="eyebrow">Comparativo mensal</p><h2 id="creTabTit">Este ano x ano anterior</h2></div><span class="muted">* mês atual parcial</span></div>
+      <div class="card-head"><div><p class="eyebrow">Comparativo mensal</p><h2 id="creTabTit">Este ano x ano anterior</h2></div><span class="muted">Mês em andamento comparado com o mesmo período do ano anterior</span></div>
       <div class="table-scroll"><table class="lst cre-tab" id="tCreMes"></table></div>
     </div>
     <div class="card" style="margin-top:18px">
       <div class="card-head"><div><p class="eyebrow">Histórico</p><h2>Quanto a empresa cresceu em cada ano</h2></div></div>
       <div class="table-scroll"><table class="lst cre-tab" id="tCreAnos"></table></div>
-      <p class="muted" style="margin-top:10px;font-size:12px"><span id="creNaoOp"></span> Anos fechados comparam o ano inteiro. O ano corrente compara só os meses já fechados com os mesmos meses do ano anterior, para não distorcer. O primeiro ano da base pode estar incompleto se o Omie começou a ser usado no meio dele.</p>
+      <p class="muted" style="margin-top:10px;font-size:12px"><span id="creNaoOp"></span> Anos fechados comparam o ano inteiro. O ano corrente compara o acumulado até hoje com o ano anterior até o mesmo dia. O primeiro ano da base pode estar incompleto se o Omie começou a ser usado no meio dele.</p>
     </div>
   </section>
 
@@ -1288,8 +1288,13 @@ async function carregar(force){
   document.getElementById('dataP').textContent=dt.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})+(cad>0?` · ${cadTxt(cad)}`:' · atualização manual');
   ultimoD=d;
   renderVisao(d);renderInsights(d);simPreparar(d);renderCaixa(d);renderAtrasados(d);
-  if(document.querySelector('.view[data-view="receita"]').classList.contains('active'))carregarReceita();
-  if(document.querySelector('.view[data-view="clientes"]').classList.contains('active'))carregarDespesas();
+  // Dados novos do Omie: descarta o que as outras telas guardaram e recarrega a que está aberta.
+  if(d.atualizadoEm!==window.__ultimaBase){
+    window.__ultimaBase=d.atualizadoEm;
+    recD=null;despD=null;creD=null;fcD=null;cuD=null;colD=null;
+    const ativa=document.querySelector('.view.active')?.dataset.view;
+    ({receita:carregarReceita,clientes:carregarDespesas,despesas:carregarDespesas,crescimento:carregarCrescimento,forecast:carregarForecast,custos:carregarCustos,colaboradores:carregarColab})[ativa]?.();
+  }
   agendarAuto(d);
 }
 
@@ -2548,9 +2553,18 @@ function renderCrescimento(){
   const vr=(a,b)=>b?(a-b)/Math.abs(b):null;
   const pctT=v=>v==null?'—':(v>0?'+':'')+(v*100).toFixed(1).replace('.',',')+'%';
   const cor=(v,inverso)=>v==null?'':((inverso?-v:v)>0?'pos':(inverso?-v:v)<0?'neg':'');
-  const rA=soma(da.receita,n),rB=soma(db.receita,n),dA=soma(da.despesa,n),dB=soma(db.despesa,n);
+  let rA=soma(da.receita,n),rB=soma(db.receita,n),dA=soma(da.despesa,n),dB=soma(db.despesa,n);
   const temB=!!creD.dados[B];
-  const per=n===12?'ano inteiro':`jan a ${M[n-1]}`;
+  let per=n===12?'ano inteiro':`jan a ${M[n-1]}`;
+  // Ano corrente: acumulado até hoje (inclui o mês em andamento) contra o ano anterior até o mesmo dia.
+  const ah=corrente&&creD.ateHoje?creD.ateHoje[reg]||{}:null;
+  let mesAtB=null;
+  if(ah){
+    const xa=ah[A]||{receita:0,despesa:0},xb=ah[B]||{receita:0,despesa:0};
+    rA=xa.receita;dA=xa.despesa;rB=xb.receita;dB=xb.despesa;
+    mesAtB={receita:Math.max(0,xb.receita-soma(db.receita,mesAt-1)),despesa:Math.max(0,xb.despesa-soma(db.despesa,mesAt-1))};
+    per=`até ${Number(creD.ateHoje.dia.slice(8,10))}/${M[mesAt-1]}`;
+  }
   // Crescimento do ano anterior (ano fechado contra o anterior a ele).
   const dc=(creD.dados[B-1]||{})[reg];
   const crescAnt=temB&&dc?vr(soma(db.receita,12),soma(dc.receita,12)):null;
@@ -2559,7 +2573,7 @@ function renderCrescimento(){
     kpi(`Despesas ${A}`,k$(dA),temB?`${pctT(vr(dA,dB))} vs ${k$(dB)} em ${B} (${per})`:'Sem dados do ano anterior',cor(vr(dA,dB),true))+
     kpi(`Resultado ${A}`,k$(rA-dA),temB?`${k$(rB-dB)} em ${B} · margem ${rA?Math.round((rA-dA)/rA*100):0}% vs ${rB?Math.round((rB-dB)/rB*100):0}%`:'—',rA-dA>=0?'pos':'neg')+
     kpi(`Crescimento de ${B}`,crescAnt==null?'—':pctT(crescAnt),crescAnt==null?'Sem base de '+(B-1):`Faturamento ${B} contra ${B-1}, ano inteiro`,cor(crescAnt));
-  document.getElementById('creNotaPeriodo').textContent=corrente&&n<12?`Comparação justa: ${A} e ${B} somados só de jan a ${M[n-1]} (meses fechados). ${M[mesAt-1]}/${String(A).slice(2)} está em andamento e aparece na tabela, mas fica fora dos totais.`:'';
+  document.getElementById('creNotaPeriodo').textContent=ah?`Acumulado de ${A} até hoje (${per}, já com o faturado de ${M[mesAt-1]}) comparado com ${B} até o mesmo dia. Dados do Omie de ${new Date(creD.atualizadoEm).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}.`:'';
   document.getElementById('creBase').textContent=reg==='competencia'?'Competência: faturamento pela data de emissão da nota fiscal; despesas pelo mês a que se referem (folha no mês trabalhado).':'Caixa: o que de fato entrou e saiu da conta, pela data do pagamento.';
   // Gráfico
   charts.cre&&charts.cre.destroy();
@@ -2579,8 +2593,10 @@ function renderCrescimento(){
   <tr><th>Mês</th><th class="n sep">${A}</th><th class="n">${B}</th><th class="n">Var.</th><th class="n sep">${A}</th><th class="n">${B}</th><th class="n">Var.</th><th class="n sep">${A}</th><th class="n">${B}</th><th class="n">Dif.</th></tr></thead><tbody>`;
   for(let i=0;i<12;i++){
     const fut=corrente&&i>=mesAt,parc=corrente&&i===mesAt-1;
-    const ra=fut?0:da.receita[i],ga=fut?0:da.despesa[i],rb=db.receita[i],gb=db.despesa[i];
-    h+=`<tr class="${fut?'fut':parc?'parcial':''}"><td>${M[i]}${parc?'*':''}</td><td class="n sep">${f(ra)}</td><td class="n">${f(rb)}</td>${fut?'<td class="n">—</td>':cel(ra,rb)}<td class="n sep">${f(ga)}</td><td class="n">${f(gb)}</td>${fut?'<td class="n">—</td>':cel(ga,gb,true)}<td class="n sep ${ra-ga<0&&!fut?'neg':''}">${fut?'—':k$(ra-ga)}</td><td class="n ${rb-gb<0?'neg':''}">${rb||gb?k$(rb-gb):'—'}</td><td class="n v ${fut?'':cor((ra-ga)-(rb-gb))}">${fut||!(rb||gb)?'—':((ra-ga)-(rb-gb)>0?'+':'')+k$((ra-ga)-(rb-gb))}</td></tr>`;
+    const ra=fut?0:da.receita[i],ga=fut?0:da.despesa[i];
+    // Mês em andamento: compara com o mesmo mês do ano anterior até o mesmo dia.
+    const rb=parc&&mesAtB?mesAtB.receita:db.receita[i],gb=parc&&mesAtB?mesAtB.despesa:db.despesa[i];
+    h+=`<tr class="${fut?'fut':''}"><td>${M[i]}${parc&&ah?` <span class="muted" style="font-size:11px">até ${Number(creD.ateHoje.dia.slice(8,10))}</span>`:''}</td><td class="n sep">${f(ra)}</td><td class="n">${f(rb)}</td>${fut?'<td class="n">—</td>':cel(ra,rb)}<td class="n sep">${f(ga)}</td><td class="n">${f(gb)}</td>${fut?'<td class="n">—</td>':cel(ga,gb,true)}<td class="n sep ${ra-ga<0&&!fut?'neg':''}">${fut?'—':k$(ra-ga)}</td><td class="n ${rb-gb<0?'neg':''}">${rb||gb?k$(rb-gb):'—'}</td><td class="n v ${fut?'':cor((ra-ga)-(rb-gb))}">${fut||!(rb||gb)?'—':((ra-ga)-(rb-gb)>0?'+':'')+k$((ra-ga)-(rb-gb))}</td></tr>`;
   }
   h+=`<tr class="tot"><td>Total ${per}</td><td class="n sep">${k$(rA)}</td><td class="n">${k$(rB)}</td>${cel(rA,rB)}<td class="n sep">${k$(dA)}</td><td class="n">${k$(dB)}</td>${cel(dA,dB,true)}<td class="n sep">${k$(rA-dA)}</td><td class="n">${k$(rB-dB)}</td><td class="n v ${cor((rA-dA)-(rB-dB))}">${((rA-dA)-(rB-dB)>0?'+':'')+k$((rA-dA)-(rB-dB))}</td></tr></tbody>`;
   document.getElementById('tCreMes').innerHTML=h;
@@ -2590,9 +2606,10 @@ function renderCrescimento(){
   let t='<thead><tr><th>Ano</th><th class="n">Faturamento</th><th class="n">Crescimento</th><th class="n">Despesas</th><th class="n">Crescimento</th><th class="n">Resultado</th><th class="n">Margem</th></tr></thead><tbody>';
   anos.forEach(a=>{
     const x=creD.dados[a][reg],y=(creD.dados[a-1]||{})[reg];
-    const k=a===creD.anoAtual?mesAt-1:12;
-    const r=soma(x.receita,k),g=soma(x.despesa,k),ry=y?soma(y.receita,k):0,gy=y?soma(y.despesa,k):0;
-    t+=`<tr${a===A?' style="background:#fcfbf7"':''}><td><b>${a}</b>${k<12?` <span class="muted">(jan–${M[k-1]})</span>`:''}</td><td class="n">${k$(r)}</td><td class="n v ${cor(y?vr(r,ry):null)}">${y&&ry?pctT(vr(r,ry)):'—'}</td><td class="n">${k$(g)}</td><td class="n v ${cor(y?vr(g,gy):null,true)}">${y&&gy?pctT(vr(g,gy)):'—'}</td><td class="n ${r-g<0?'neg':''}">${k$(r-g)}</td><td class="n">${r?Math.round((r-g)/r*100)+'%':'—'}</td></tr>`;
+    const atual=a===creD.anoAtual&&creD.ateHoje,ahx=atual?creD.ateHoje[reg]||{}:null;
+    let r=soma(x.receita,12),g=soma(x.despesa,12),ry=y?soma(y.receita,12):0,gy=y?soma(y.despesa,12):0;
+    if(atual){r=(ahx[a]||{}).receita||0;g=(ahx[a]||{}).despesa||0;ry=(ahx[a-1]||{}).receita||0;gy=(ahx[a-1]||{}).despesa||0}
+    t+=`<tr${a===A?' style="background:#fcfbf7"':''}><td><b>${a}</b>${atual?` <span class="muted">(até ${Number(creD.ateHoje.dia.slice(8,10))}/${M[mesAt-1]})</span>`:''}</td><td class="n">${k$(r)}</td><td class="n v ${cor(y?vr(r,ry):null)}">${y&&ry?pctT(vr(r,ry)):'—'}</td><td class="n">${k$(g)}</td><td class="n v ${cor(y?vr(g,gy):null,true)}">${y&&gy?pctT(vr(g,gy)):'—'}</td><td class="n ${r-g<0?'neg':''}">${k$(r-g)}</td><td class="n">${r?Math.round((r-g)/r*100)+'%':'—'}</td></tr>`;
   });
   document.getElementById('tCreAnos').innerHTML=t+'</tbody>';
   const no=creD.naoOperacional||[];
